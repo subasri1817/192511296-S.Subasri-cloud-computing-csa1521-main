@@ -1,0 +1,549 @@
+# ================================================================
+# CLOUD-BASED COLLEGE EVENT REGISTRATION SYSTEM
+# Google Colab Demonstration
+# ================================================================
+
+import sqlite3
+import pandas as pd
+import matplotlib.pyplot as plt
+from datetime import datetime
+from IPython.display import display, HTML
+
+# ------------------------------------------------
+# 1. CREATE DATABASE
+# ------------------------------------------------
+
+conn = sqlite3.connect("college_event_registration.db")
+cursor = conn.cursor()
+
+# Event table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_name TEXT NOT NULL UNIQUE,
+    event_type TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    venue TEXT NOT NULL,
+    capacity INTEGER NOT NULL
+)
+""")
+
+# Registration table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS registrations (
+    registration_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    department TEXT NOT NULL,
+    year TEXT NOT NULL,
+    email TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    event_id INTEGER NOT NULL,
+    category TEXT NOT NULL,
+    registration_date TEXT NOT NULL,
+    FOREIGN KEY(event_id) REFERENCES events(event_id),
+    UNIQUE(student_id, event_id)
+)
+""")
+
+conn.commit()
+
+print("Database created successfully.")
+
+
+# ------------------------------------------------
+# 2. INSERT SAMPLE EVENTS
+# ------------------------------------------------
+
+events = [
+    ("Hackathon 2026", "Technical", "2026-09-15", "Innovation Lab", 100),
+    ("Coding Contest", "Technical", "2026-09-16", "Computer Lab", 80),
+    ("Technical Quiz", "Academic", "2026-09-17", "Seminar Hall", 60),
+    ("Project Expo", "Technical", "2026-09-18", "Main Auditorium", 120),
+    ("Poster Presentation", "Academic", "2026-09-19", "Block A", 50)
+]
+
+for event in events:
+    try:
+        cursor.execute("""
+        INSERT INTO events
+        (event_name, event_type, event_date, venue, capacity)
+        VALUES (?, ?, ?, ?, ?)
+        """, event)
+    except sqlite3.IntegrityError:
+        pass
+
+conn.commit()
+
+print("Sample events added successfully.")
+
+
+# ------------------------------------------------
+# 3. DISPLAY AVAILABLE EVENTS
+# ------------------------------------------------
+
+def display_events():
+
+    query = """
+    SELECT
+        event_id AS ID,
+        event_name AS "Event Name",
+        event_type AS "Event Type",
+        event_date AS "Date",
+        venue AS "Venue",
+        capacity AS "Capacity"
+    FROM events
+    """
+
+    df = pd.read_sql_query(query, conn)
+
+    display(df)
+
+
+print("\nAVAILABLE EVENTS")
+print("=" * 70)
+
+display_events()
+
+
+# ------------------------------------------------
+# 4. STUDENT REGISTRATION FUNCTION
+# ------------------------------------------------
+
+def register_student(
+    student_id,
+    student_name,
+    department,
+    year,
+    email,
+    phone,
+    event_id,
+    category
+):
+
+    # Check whether event exists
+    cursor.execute(
+        "SELECT event_name, capacity FROM events WHERE event_id = ?",
+        (event_id,)
+    )
+
+    event = cursor.fetchone()
+
+    if event is None:
+        print("ERROR: Invalid Event ID.")
+        return
+
+    event_name, capacity = event
+
+    # Check duplicate registration
+    cursor.execute("""
+        SELECT registration_id
+        FROM registrations
+        WHERE student_id = ? AND event_id = ?
+    """, (student_id, event_id))
+
+    if cursor.fetchone():
+        print("ERROR: Student is already registered for this event.")
+        return
+
+    # Check event capacity
+    cursor.execute("""
+        SELECT COUNT(*)
+        FROM registrations
+        WHERE event_id = ?
+    """, (event_id,))
+
+    current_count = cursor.fetchone()[0]
+
+    if current_count >= capacity:
+        print("ERROR: Event registration is full.")
+        return
+
+    # Validate category
+    valid_categories = [
+        "Participant",
+        "Volunteer",
+        "Organizer"
+    ]
+
+    if category not in valid_categories:
+        print("ERROR: Invalid participation category.")
+        print("Choose:", valid_categories)
+        return
+
+    # Insert registration
+    registration_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    cursor.execute("""
+        INSERT INTO registrations
+        (
+            student_id,
+            student_name,
+            department,
+            year,
+            email,
+            phone,
+            event_id,
+            category,
+            registration_date
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        student_id,
+        student_name,
+        department,
+        year,
+        email,
+        phone,
+        event_id,
+        category,
+        registration_date
+    ))
+
+    conn.commit()
+
+    registration_id = cursor.lastrowid
+
+    print("\nREGISTRATION SUCCESSFUL")
+    print("-" * 40)
+    print("Registration ID :", registration_id)
+    print("Student Name    :", student_name)
+    print("Event           :", event_name)
+    print("Category        :", category)
+    print("Date            :", registration_date)
+
+
+# ------------------------------------------------
+# 5. SAMPLE REGISTRATIONS
+# ------------------------------------------------
+
+sample_students = [
+    ("STU001", "Arun Kumar", "CSE", "III Year",
+     "arun@gmail.com", "9876543210", 1, "Participant"),
+
+    ("STU002", "Priya Sharma", "IT", "III Year",
+     "priya@gmail.com", "9876543211", 1, "Participant"),
+
+    ("STU003", "Rahul Raj", "ECE", "II Year",
+     "rahul@gmail.com", "9876543212", 2, "Participant"),
+
+    ("STU004", "Divya S", "CSE", "III Year",
+     "divya@gmail.com", "9876543213", 3, "Participant"),
+
+    ("STU005", "Kavin M", "EEE", "II Year",
+     "kavin@gmail.com", "9876543214", 4, "Participant"),
+
+    ("STU006", "Anitha P", "IT", "III Year",
+     "anitha@gmail.com", "9876543215", 1, "Volunteer"),
+
+    ("STU007", "Vijay R", "CSE", "IV Year",
+     "vijay@gmail.com", "9876543216", 2, "Participant"),
+
+    ("STU008", "Meena K", "ECE", "III Year",
+     "meena@gmail.com", "9876543217", 5, "Participant"),
+
+    ("STU009", "Sanjay V", "CSE", "III Year",
+     "sanjay@gmail.com", "9876543218", 4, "Organizer"),
+
+    ("STU010", "Harini S", "IT", "II Year",
+     "harini@gmail.com", "9876543219", 1, "Participant")
+]
+
+for student in sample_students:
+    register_student(*student)
+
+
+# ------------------------------------------------
+# 6. DISPLAY ALL REGISTRATIONS
+# ------------------------------------------------
+
+def show_all_registrations():
+
+    query = """
+    SELECT
+        r.registration_id AS "Registration ID",
+        r.student_id AS "Student ID",
+        r.student_name AS "Student Name",
+        r.department AS "Department",
+        r.year AS "Year",
+        e.event_name AS "Event",
+        r.category AS "Category",
+        r.registration_date AS "Registration Date"
+    FROM registrations r
+    JOIN events e
+    ON r.event_id = e.event_id
+    ORDER BY r.registration_id
+    """
+
+    df = pd.read_sql_query(query, conn)
+
+    display(df)
+
+    return df
+
+
+print("\nALL REGISTRATIONS")
+print("=" * 90)
+
+registration_df = show_all_registrations()
+
+
+# ------------------------------------------------
+# 7. EVENT-WISE REGISTRATION REPORT
+# ------------------------------------------------
+
+def event_wise_report():
+
+    query = """
+    SELECT
+        e.event_name AS "Event",
+        COUNT(r.registration_id) AS "Registrations",
+        e.capacity AS "Capacity",
+        e.capacity - COUNT(r.registration_id) AS "Available Seats"
+    FROM events e
+    LEFT JOIN registrations r
+    ON e.event_id = r.event_id
+    GROUP BY e.event_id
+    ORDER BY Registrations DESC
+    """
+
+    df = pd.read_sql_query(query, conn)
+
+    return df
+
+
+print("\nEVENT-WISE REGISTRATION REPORT")
+print("=" * 70)
+
+event_report = event_wise_report()
+
+display(event_report)
+
+
+# ------------------------------------------------
+# 8. CATEGORY-WISE REPORT
+# ------------------------------------------------
+
+def category_wise_report():
+
+    query = """
+    SELECT
+        category AS "Participation Category",
+        COUNT(*) AS "Registrations"
+    FROM registrations
+    GROUP BY category
+    ORDER BY Registrations DESC
+    """
+
+    return pd.read_sql_query(query, conn)
+
+
+print("\nCATEGORY-WISE REGISTRATION REPORT")
+print("=" * 70)
+
+category_report = category_wise_report()
+
+display(category_report)
+
+
+# ------------------------------------------------
+# 9. DEPARTMENT-WISE REPORT
+# ------------------------------------------------
+
+def department_wise_report():
+
+    query = """
+    SELECT
+        department AS "Department",
+        COUNT(*) AS "Registrations"
+    FROM registrations
+    GROUP BY department
+    ORDER BY Registrations DESC
+    """
+
+    return pd.read_sql_query(query, conn)
+
+
+print("\nDEPARTMENT-WISE REGISTRATION REPORT")
+print("=" * 70)
+
+department_report = department_wise_report()
+
+display(department_report)
+
+
+# ------------------------------------------------
+# 10. IDENTIFY MOST PREFERRED EVENT
+# ------------------------------------------------
+
+def most_preferred_event():
+
+    query = """
+    SELECT
+        e.event_name,
+        COUNT(r.registration_id) AS registrations
+    FROM events e
+    LEFT JOIN registrations r
+    ON e.event_id = r.event_id
+    GROUP BY e.event_id
+    ORDER BY registrations DESC
+    LIMIT 1
+    """
+
+    result = pd.read_sql_query(query, conn)
+
+    return result
+
+
+popular_event = most_preferred_event()
+
+print("\nMOST PREFERRED EVENT")
+print("=" * 50)
+
+if not popular_event.empty:
+    print(
+        popular_event.iloc[0]["event_name"],
+        "with",
+        popular_event.iloc[0]["registrations"],
+        "registrations"
+    )
+
+
+# ------------------------------------------------
+# 11. MOST PREFERRED CATEGORY
+# ------------------------------------------------
+
+def most_preferred_category():
+
+    query = """
+    SELECT
+        category,
+        COUNT(*) AS registrations
+    FROM registrations
+    GROUP BY category
+    ORDER BY registrations DESC
+    LIMIT 1
+    """
+
+    return pd.read_sql_query(query, conn)
+
+
+popular_category = most_preferred_category()
+
+print("\nMOST PREFERRED PARTICIPATION CATEGORY")
+print("=" * 50)
+
+if not popular_category.empty:
+    print(
+        popular_category.iloc[0]["category"],
+        "with",
+        popular_category.iloc[0]["registrations"],
+        "registrations"
+    )
+
+
+# ------------------------------------------------
+# 12. EVENT-WISE BAR CHART
+# ------------------------------------------------
+
+plt.figure(figsize=(10, 5))
+
+plt.bar(
+    event_report["Event"],
+    event_report["Registrations"]
+)
+
+plt.xlabel("College Events")
+plt.ylabel("Number of Registrations")
+plt.title("Event-Wise Registration Analysis")
+
+plt.xticks(rotation=30, ha="right")
+
+plt.tight_layout()
+plt.show()
+
+
+# ------------------------------------------------
+# 13. CATEGORY-WISE BAR CHART
+# ------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.bar(
+    category_report["Participation Category"],
+    category_report["Registrations"]
+)
+
+plt.xlabel("Participation Category")
+plt.ylabel("Number of Registrations")
+plt.title("Participation Category Analysis")
+
+plt.tight_layout()
+plt.show()
+
+
+# ------------------------------------------------
+# 14. DEPARTMENT-WISE BAR CHART
+# ------------------------------------------------
+
+plt.figure(figsize=(8, 5))
+
+plt.bar(
+    department_report["Department"],
+    department_report["Registrations"]
+)
+
+plt.xlabel("Department")
+plt.ylabel("Number of Registrations")
+plt.title("Department-Wise Student Participation")
+
+plt.tight_layout()
+plt.show()
+
+
+# ------------------------------------------------
+# 15. SYSTEM SUMMARY
+# ------------------------------------------------
+
+cursor.execute("SELECT COUNT(*) FROM events")
+total_events = cursor.fetchone()[0]
+
+cursor.execute("SELECT COUNT(*) FROM registrations")
+total_registrations = cursor.fetchone()[0]
+
+cursor.execute("SELECT COUNT(DISTINCT department) FROM registrations")
+total_departments = cursor.fetchone()[0]
+
+print("\n")
+print("=" * 60)
+print("       COLLEGE EVENT REGISTRATION SYSTEM")
+print("                  FINAL SUMMARY")
+print("=" * 60)
+
+print("Total Events             :", total_events)
+print("Total Registrations      :", total_registrations)
+print("Participating Departments:", total_departments)
+
+if not popular_event.empty:
+    print(
+        "Most Preferred Event     :",
+        popular_event.iloc[0]["event_name"]
+    )
+
+if not popular_category.empty:
+    print(
+        "Most Preferred Category  :",
+        popular_category.iloc[0]["category"]
+    )
+
+print("=" * 60)
+print("System execution completed successfully.")
+
+
+# ------------------------------------------------
+# 16. CLOSE DATABASE
+# ------------------------------------------------
+
+conn.close()
+
+print("\nDatabase connection closed.")
